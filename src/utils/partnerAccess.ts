@@ -42,6 +42,17 @@ const PLATFORM_LOGIN_PARTNERS = new Set([
   "bac_agentic_chat",
 ]);
 
+/**
+ * Partner tab is a brand/API host (aggregator, indigo, …), not a cab supplier
+ * name like WTICABS / VIAVIP. Ops Partner Control must not filter Live/Rank/
+ * Hourly rows by this label.
+ */
+export function isBrandPartnerTab(partner?: string | null): boolean {
+  const value = String(partner ?? "").trim().toLowerCase();
+  if (!value) return false;
+  return PLATFORM_LOGIN_PARTNERS.has(value) || value.startsWith("bac_");
+}
+
 function canonicalCabPartner(value: string) {
   const trimmed = value.trim();
   return (

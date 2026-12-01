@@ -10,6 +10,7 @@ import {
   CUSTOM_GENERIC_DELETE,
   GET_HOURLY_THRESHOLD_STATUS,
 } from "../../../config/customerCare/operationsApicall";
+import { isBrandPartnerTab } from "../../../utils/partnerAccess";
 import HourlyQuotaBoard from "./HourlyQuotaBoard";
 import OpsPartnerRunbook from "./OpsPartnerRunbook";
 
@@ -377,26 +378,43 @@ const OpsPartnerControl = () => {
     try {
       const partnerUpper = toUpperTrim(SelectedPartner);
       const cityUpper = portfolioCity.trim().toUpperCase();
+      // aggregator / indigo / … are brand API tabs, not cab supplier names.
+      // Filtering Live/Rank/Hourly by "AGGREGATOR" hides real rows (WTICABS, VIAVIP, …).
+      const brandTab = isBrandPartnerTab(SelectedPartner);
+      const cityFilter = cityUpper ? { city: `%${cityUpper}%` } : {};
 
       const [liveRows, rankRows, thresholdRows] = await Promise.all([
         loadTableRows(SelectedPartner, "city_cab_status", cityUpper ? { code: `%${cityUpper}%` } : {}),
-        loadTableRows(SelectedPartner, "cab_partner_visibility", {
-          partnerName: `%${partnerUpper}%`,
-          ...(cityUpper ? { city: `%${cityUpper}%` } : {}),
-        }),
-        loadTableRows(SelectedPartner, "cab_partner_hourly_threshold", {
-          cabPartnerName: `%${partnerUpper}%`,
-          ...(cityUpper ? { city: `%${cityUpper}%` } : {}),
-        }),
+        loadTableRows(
+          SelectedPartner,
+          "cab_partner_visibility",
+          brandTab
+            ? cityFilter
+            : { partnerName: `%${partnerUpper}%`, ...cityFilter },
+        ),
+        loadTableRows(
+          SelectedPartner,
+          "cab_partner_hourly_threshold",
+          brandTab
+            ? cityFilter
+            : { cabPartnerName: `%${partnerUpper}%`, ...cityFilter },
+        ),
       ]);
 
-      // city_cab_status has no single partner column — it stores CSV partner
-      // lists per travel type, so the partner match has to happen client-side.
-      const liveFiltered = liveRows.filter((row: any) =>
-        ["arrival_partner", "departure_partner", "rental", "outstation"].some((col) =>
-          String(row[col] || "").toUpperCase().includes(partnerUpper),
-        ),
-      );
+      // city_cab_status has no single partner column — CSV lists per travel type.
+      // Brand tabs: show the city Live row as-is. Cab-partner tabs: keep CSV match.
+      const liveFiltered = brandTab
+        ? liveRows
+        : liveRows.filter((row: any) =>
+            [
+              "arrival_partner",
+              "arrivalPartner",
+              "departure_partner",
+              "departurePartner",
+              "rental",
+              "outstation",
+            ].some((col) => String(row[col] || "").toUpperCase().includes(partnerUpper)),
+          );
 
       setPortfolioData({
         city_cab_status: liveFiltered,
@@ -776,8 +794,19 @@ const OpsPartnerControl = () => {
                               table === "city_cab_status"
                                 ? { code: portfolioCity }
                                 : table === "cab_partner_visibility"
-                                  ? { city: portfolioCity, partnerName: toUpperTrim(SelectedPartner || "") }
-                                  : { city: portfolioCity, cabPartnerName: toUpperTrim(SelectedPartner || "") },
+                                  ? {
+                                      city: portfolioCity,
+                                      // Brand tab ≠ cab partner name — leave blank for ops to fill (e.g. WTICABS).
+                                      ...(isBrandPartnerTab(SelectedPartner)
+                                        ? {}
+                                        : { partnerName: toUpperTrim(SelectedPartner || "") }),
+                                    }
+                                  : {
+                                      city: portfolioCity,
+                                      ...(isBrandPartnerTab(SelectedPartner)
+                                        ? {}
+                                        : { cabPartnerName: toUpperTrim(SelectedPartner || "") }),
+                                    },
                           })
                         }
                         className="px-3 py-1.5 bg-green-600 text-white text-xs font-bold rounded hover:bg-green-700"
@@ -787,7 +816,9 @@ const OpsPartnerControl = () => {
                     </div>
                     {rows.length === 0 ? (
                       <div className="text-center py-6 text-gray-400 border-2 border-dashed border-gray-200 rounded-lg bg-gray-50 text-sm">
-                        No rows yet for this partner{portfolioCity ? ` in ${portfolioCity}` : ""}.
+                        {isBrandPartnerTab(SelectedPartner)
+                          ? `No rows yet${portfolioCity ? ` for ${portfolioCity}` : ""}.`
+                          : `No rows yet for this partner${portfolioCity ? ` in ${portfolioCity}` : ""}.`}
                       </div>
                     ) : (
                       <div className="overflow-x-auto border border-gray-200 rounded-lg">
