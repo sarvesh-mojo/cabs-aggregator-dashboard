@@ -142,7 +142,12 @@ export async function PostAPI<TRes, TBody = any>(
   URL: string,
   Body: TBody,
   multipartFormData = false,
-  options?: { signal?: AbortSignal; timeout?: number; redirectOnForbidden?: boolean }
+  options?: {
+    signal?: AbortSignal;
+    timeout?: number;
+    redirectOnForbidden?: boolean;
+    responseType?: "json" | "text" | "blob" | "arraybuffer";
+  }
 ): Promise<AxiosResponse<TRes>> {
   // const api = getApiInstance(partner, multipartFormData);
     const state = store.getState() as RootState;
@@ -176,6 +181,7 @@ if (!useRead) {
       {
       signal: options?.signal,
       timeout: options?.timeout,
+      responseType: options?.responseType,
     });
     return response;
   } catch (error) {

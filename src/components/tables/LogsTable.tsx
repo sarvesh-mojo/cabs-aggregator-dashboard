@@ -9,19 +9,6 @@ import {
 // import dayjs from "dayjs";
 import { useState } from "react";
 
-const IXIGO_MAX_PAGE_LIMIT = 20;
-
-const appendCsvChunk = (base: string, chunk: string): string => {
-  const trimmedChunk = chunk.trim();
-  if (!trimmedChunk) return base;
-  if (!base.trim()) return trimmedChunk;
-
-  const dataLines = trimmedChunk.split(/\r?\n/).slice(1).filter(Boolean);
-  if (dataLines.length === 0) return base;
-
-  return `${base.replace(/\r?\n$/, "")}\n${dataLines.join("\n")}`;
-};
-
 type LogsTableProps = {
   columns: any[];
   dataSource?: any[];
@@ -72,58 +59,26 @@ export const LogsTable = (props: LogsTableProps) => {
 
   // API returns raw CSV when reportType is "csv" — pass string through for blob download
   const loadCSVData = async (): Promise<string> => {
-    const buildPayload = (page: number, limit: number) => {
-      const bodyPayload: any = {
-        bookingId: "",
-        page,
-        limit,
-        startHour: 0,
-        endHour: 23,
-        status: type || "",
-        startDate: updateDate[0],
-        endDate: updateDate[1],
-        filterBy,
-        uiPageName,
-      };
-
-      if (selectedCabPartner) {
-        bodyPayload.cabPartner = selectedCabPartner;
-      } else if (logsPartner && logsPartner !== "") {
-        bodyPayload.cabPartner = logsPartner;
-      }
-
-      return bodyPayload;
+    const bodyPayload: any = {
+      bookingId: "",
+      page: 1,
+      limit: totalCount > 0 ? totalCount : 10000,
+      startHour: 0,
+      endHour: 23,
+      status: type || "",
+      startDate: updateDate[0],
+      endDate: updateDate[1],
+      filterBy,
+      uiPageName,
     };
 
-    const isIxigo = selectedPartner === "ixigo";
-
-    if (!isIxigo) {
-      return GETBOOKING_LOGS_CSV(
-        selectedPartner,
-        buildPayload(1, totalCount > 0 ? totalCount : 10000),
-      );
+    if (selectedCabPartner) {
+      bodyPayload.cabPartner = selectedCabPartner;
+    } else if (logsPartner && logsPartner !== "") {
+      bodyPayload.cabPartner = logsPartner;
     }
 
-    // ixigo API enforces limit <= 20 — paginate CSV export when needed
-    const totalToFetch = totalCount > 0 ? totalCount : IXIGO_MAX_PAGE_LIMIT;
-    const totalPages = Math.max(1, Math.ceil(totalToFetch / IXIGO_MAX_PAGE_LIMIT));
-
-    let combinedCsv = "";
-
-    for (let page = 1; page <= totalPages; page++) {
-      const remaining = totalToFetch - (page - 1) * IXIGO_MAX_PAGE_LIMIT;
-      const limit = Math.min(IXIGO_MAX_PAGE_LIMIT, remaining);
-
-      const chunk = await GETBOOKING_LOGS_CSV(
-        selectedPartner,
-        buildPayload(page, limit),
-      );
-
-      combinedCsv =
-        page === 1 ? chunk : appendCsvChunk(combinedCsv, chunk);
-    }
-
-    return combinedCsv;
+    return GETBOOKING_LOGS_CSV(selectedPartner, bodyPayload);
   };
 
   return (

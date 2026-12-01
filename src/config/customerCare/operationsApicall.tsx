@@ -221,7 +221,9 @@ export const GETBOOKING_LOGS_CSV = async (
     const response = await PostAPI<any>(
       resolvePartner(selectedPartner),
       getbookingLogs,
-      withReadBody(selectedPartner, { ...payload, reportType: "csv" })
+      withReadBody(selectedPartner, { ...payload, reportType: "csv" }),
+      false,
+      { responseType: "text", timeout: 120000 },
     );
     const data = response.data;
     if (typeof data === "string") return data;
