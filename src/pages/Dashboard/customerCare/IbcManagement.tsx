@@ -16,6 +16,7 @@ const KEYS = {
   burnEnable: "IBC_BURN_ENABLE",
   tierConfigEnabled: "IBC_TIER_CONFIG_ENABLED",
   loyaltyMultiplier: "LOYALTY_POINTS_MULTIPLIER",
+  redemptionPercentage: "IBC_REDEMPTION_PERCENTAGE",
   overallCap: "IBC_OVERALL_BURN_CAP",
   overallCapLegacy: "Overall Cap on Total Burn Amount",
   burnStart: "IBC_BURN_START_AT",
@@ -54,6 +55,7 @@ function managedConfigKeys(): string[] {
 
 const GLOBAL_ROWS = [
   { id: "loyaltyMultiplier", label: "LOYALTY_POINTS_MULTIPLIER" },
+  { id: "redemptionPercentage", label: "IBC_REDEMPTION_PERCENTAGE" },
   { id: "burnEnable", label: "IBC_BURN_ENABLE" },
   { id: "tierConfigEnabled", label: "IBC_TIER_CONFIG_ENABLED" },
   { id: "overallCap", label: "Overall Cap on Total Burn Amount" },
@@ -250,6 +252,7 @@ const IbcManagement = () => {
   const burnEnableRow = findRowByKey(KEYS.burnEnable);
   const tierConfigRow = findRowByKey(KEYS.tierConfigEnabled);
   const multiplierRow = findRowByKey(KEYS.loyaltyMultiplier);
+  const redemptionPercentageRow = findRowByKey(KEYS.redemptionPercentage);
   const capRow = findRowByKey(KEYS.overallCap, KEYS.overallCapLegacy);
   const burnStartRow = findRowByKey(KEYS.burnStart);
   const conversionARow = findRowByKey(KEYS.conversionA);
@@ -501,6 +504,15 @@ const IbcManagement = () => {
       );
     }
 
+    if (rowId === "redemptionPercentage") {
+      if (!redemptionPercentageRow) return missing();
+      return (
+        <span className="text-sm font-medium text-gray-800">
+          {getConfigValue(redemptionPercentageRow) || "-"}%
+        </span>
+      );
+    }
+
     if (rowId === "overallCap") {
       if (!capRow) return missing();
       return (
@@ -596,6 +608,19 @@ const IbcManagement = () => {
       );
     }
 
+    if (rowId === "redemptionPercentage") {
+      const pct = redemptionPercentageRow
+        ? getConfigValue(redemptionPercentageRow)
+        : "20";
+      return (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          Cash + Points: at most {pct || 20}% of base fare can be paid with
+          IBC. Tax and other charges stay Cash. Options round down to 100
+          points (100% keeps the exact max).
+        </div>
+      );
+    }
+
     if (rowId === "overallCap") {
       return (
         <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 space-y-1">
@@ -656,6 +681,8 @@ const IbcManagement = () => {
     if (rowId === "burnEnable") return Boolean(burnEnableRow);
     if (rowId === "tierConfigEnabled") return Boolean(tierConfigRow);
     if (rowId === "loyaltyMultiplier") return Boolean(multiplierRow);
+    if (rowId === "redemptionPercentage")
+      return Boolean(redemptionPercentageRow);
     if (rowId === "overallCap") return Boolean(capRow);
     if (rowId === "burnStart") return Boolean(burnStartRow);
     return Boolean(conversionARow || conversionBRow);
@@ -677,6 +704,17 @@ const IbcManagement = () => {
         numeric: true,
         expectedKey: KEYS.loyaltyMultiplier,
       });
+    }
+    if (rowId === "redemptionPercentage") {
+      return openSingleEdit(
+        redemptionPercentageRow,
+        "IBC_REDEMPTION_PERCENTAGE",
+        {
+          numeric: true,
+          suffix: "%",
+          expectedKey: KEYS.redemptionPercentage,
+        },
+      );
     }
     if (rowId === "overallCap") {
       return openSingleEdit(capRow, "Overall Cap on Total Burn Amount", {
@@ -872,7 +910,8 @@ const IbcManagement = () => {
         <div className="mb-4">
           <h2 className="text-2xl font-bold text-gray-800">IBC Management</h2>
           <p className="text-sm text-gray-500 mt-1">
-            Manage global and tier-specific IBC configurations.
+            Manage global and tier-specific IBC configurations. Cash + Points
+            quote settings and status are on this page and in the Runbook.
           </p>
         </div>
 
@@ -923,6 +962,28 @@ const IbcManagement = () => {
             <strong>Error:</strong> {error}
           </div>
         )}
+
+        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 space-y-2">
+          <p className="font-semibold">Cash + Points (Redemption 2.0 quote)</p>
+          <p>
+            <strong>Live:</strong> fare search attaches{" "}
+            <code className="text-xs bg-white/80 px-1 rounded">
+              ibcDetails.cashPoints
+            </code>{" "}
+            (options for % of base fare). Quote API{" "}
+            <code className="text-xs bg-white/80 px-1 rounded">
+              POST /api/v1/booking/ibcCashPointsQuote
+            </code>
+            . Edit <strong>IBC_REDEMPTION_PERCENTAGE</strong> below (default
+            20% of base; tax stays Cash).
+          </p>
+          <p>
+            <strong>Not live yet:</strong> booking with mixed Cash + Points
+            through Juspay. Full BluChips burn and cash-only are unchanged.
+            Open the <strong>Runbook</strong> tab for the full status table,
+            formula, and Postman test steps.
+          </p>
+        </div>
 
         <section className="mb-8">
           <h3 className="text-lg font-semibold text-gray-800 mb-3">

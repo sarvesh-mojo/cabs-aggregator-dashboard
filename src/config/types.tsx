@@ -10,9 +10,10 @@ export interface BookingLogsPayload {
 }
 
 export interface PaymentRefundPayload {
-  unique_request_id: string,
-  amount: number,
-  parentBookingId : string
+  amount: number;
+  parentBookingId: string;
+  refundType?: "full" | "partial";
+  pointsToBeRefunded?: number;
 }
 
 export interface OpsRemarkPayload {

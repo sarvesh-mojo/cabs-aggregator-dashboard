@@ -706,6 +706,18 @@ const HandleBooking: React.FC = () => {
 
   const handleRefundConfirm = async () => {
     let IdentifyPartner = partner;
+    const effectiveAmount = Number(
+      booking?.paymentDetails?.effective_amount ||
+        booking?.paymentDetails?.amount ||
+        booking?.paidAmount ||
+        0
+    );
+    const requestedAmount = Number(refundAmount);
+    const isFullRefund =
+      Number.isFinite(effectiveAmount) &&
+      effectiveAmount > 0 &&
+      Number.isFinite(requestedAmount) &&
+      requestedAmount >= effectiveAmount - 0.009;
 
     let payload: any = {};
     if (IdentifyPartner == "ixigo") {
@@ -717,10 +729,12 @@ const HandleBooking: React.FC = () => {
         remark: refundRemark,
       };
     } else {
+      // Backend generates unique_request_id (UUID). Order link is parentBookingId.
+      // Full refunds use Order Status effective_amount on the API.
       payload = {
-        unique_request_id: booking?.bookingId + "-refund",
-        amount: Number(refundAmount),
-        parentBookingId: booking?.bookingId,
+        amount: requestedAmount,
+        parentBookingId: booking?.parentBookingId || booking?.bookingId,
+        refundType: isFullRefund ? "full" : "partial",
       };
     }
 
@@ -906,8 +920,15 @@ const HandleBooking: React.FC = () => {
   }
 
   const paidAmount = Number(booking?.paidAmount || 0);
+  const effectiveRefundAmount = Number(
+    booking?.paymentDetails?.effective_amount ||
+      booking?.paymentDetails?.amount ||
+      paidAmount ||
+      0
+  );
   const refundedAmount = Number(booking?.paymentDetails?.amount_refunded || 0);
-  const isFullyRefunded = paidAmount > 0 && refundedAmount >= paidAmount;
+  const isFullyRefunded =
+    effectiveRefundAmount > 0 && refundedAmount >= effectiveRefundAmount;
   const partnerVehicleName = getPartnerVehicleName(booking?.partnerResponse);
 
   return (
@@ -2045,7 +2066,14 @@ const HandleBooking: React.FC = () => {
                   : "bg-red-600 text-white hover:bg-red-700"
               }`}
               onClick={() => {
-                if (!isFullyRefunded) setShowRefundModal(true);
+                if (!isFullyRefunded) {
+                  setRefundAmount(
+                    effectiveRefundAmount > 0
+                      ? String(effectiveRefundAmount)
+                      : ""
+                  );
+                  setShowRefundModal(true);
+                }
               }}
               disabled={isFullyRefunded}
             >
@@ -2469,6 +2497,11 @@ const HandleBooking: React.FC = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1.5">
                 Refund amount (₹)
               </label>
+              {effectiveRefundAmount > 0 && (
+                <p className="text-xs text-gray-500 mb-1.5">
+                  Effective amount (full refund): ₹{effectiveRefundAmount}
+                </p>
+              )}
               <input
                 type="text"
                 value={refundAmount}

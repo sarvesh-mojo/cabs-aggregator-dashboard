@@ -71,9 +71,14 @@ const IbcRunbook = () => {
           headers={["Job", "What the customer does", "What you configure"]}
           rows={[
             [
-              "Burn",
-              "Pays the cab with BluChips",
+              "Burn (full BluChips)",
+              "Pays the whole fare with BluChips",
               "Burn switch, daily cap, conversion A and B, redemption fee",
+            ],
+            [
+              "Cash + Points quote",
+              "Sees how much of the base fare can be BluChips vs Cash (selector options)",
+              "IBC_REDEMPTION_PERCENTAGE on this screen (default 20% of base). Tax stays Cash.",
             ],
             [
               "Earn",
@@ -86,6 +91,79 @@ const IbcRunbook = () => {
           Burn and earn do not happen on the same booking. A loyalty customer
           who pays with BluChips keeps a 5% engagement reserve and earns 0
           points.
+        </p>
+      </Section>
+
+      <Section title="Cash + Points — what is implemented">
+        <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 mb-4 space-y-2">
+          <p className="font-medium">
+            Live now: quote and selector math only. Not live yet: paying a
+            booking as mixed Cash + Points through Juspay.
+          </p>
+          <p>
+            When burn is on, fare search attaches{" "}
+            <code className="text-xs bg-white/70 px-1 rounded">
+              extraDetails.ibcDetails.cashPoints
+            </code>{" "}
+            with redemption options. The same math is on{" "}
+            <code className="text-xs bg-white/70 px-1 rounded">
+              POST /api/v1/booking/ibcCashPointsQuote
+            </code>
+            .
+          </p>
+        </div>
+        <GuideTable
+          headers={["Piece", "Status", "Where to look"]}
+          rows={[
+            [
+              "Max IBC = % of base fare (tax/other stay Cash)",
+              "Live",
+              "IBC_REDEMPTION_PERCENTAGE on this screen. Default 20%.",
+            ],
+            [
+              "Conversion (rupees per point)",
+              "Live — still RPM + tier",
+              "A and B below. Not a flat ₹0.30 rate.",
+            ],
+            [
+              "Selector options 100% / 90% / 80% …",
+              "Live",
+              "cashPoints.options on fare search. 100% keeps exact max points. Other % round down to 100 points. Duplicate point values are dropped.",
+            ],
+            [
+              "Minimum balance before options show",
+              "Live",
+              "IBC_MIN_BALANCE_FOR_REDEMPTION (default 1550). Below that, options is empty.",
+            ],
+            [
+              "Quote API for QA / app selector",
+              "Live",
+              "POST /api/v1/booking/ibcCashPointsQuote. Postman: IndigoCab-IBC-Cash-Points collection. Guide: docs/ibc-cash-points-testing.md",
+            ],
+            [
+              "Prebook with a selected option + cash PG",
+              "Not live",
+              "Full pay-by-points IBC and cash-only still work. Hybrid payment session is the next build.",
+            ],
+            [
+              "Juspay min ≠ max reward_rules (partial burn)",
+              "Not live",
+              "Session still forces full points when paymentMode is IBC.",
+            ],
+          ]}
+        />
+        <pre className="mt-4 mb-3 overflow-x-auto rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-800 p-4">
+{`redeemable base ₹ = base fare × (IBC_REDEMPTION_PERCENTAGE ÷ 100)
+max eligible points = ceil(redeemable base ₹ ÷ rpm)
+100% option = exact max points
+90% / 80% / … = round down to nearest 100 points
+IBC value ₹ = points × rpm
+cash payable ₹ = total fare − IBC value`}
+        </pre>
+        <p className="text-sm text-gray-600">
+          Example check (PDF sedan with rpm forced to 0.30): base ₹1000, tax
+          ₹100 → max 667 points; options 667 / 600 / 500 / 400 / 300 / 200
+          (60% dropped as duplicate of 400).
         </p>
       </Section>
 
@@ -111,9 +189,9 @@ npm run ibc:fare-check`}
         <p className="text-sm text-gray-600 mb-3">
           Tier 1 is Gold, 2 is Silver, 3 is Base. Repeat the check with 2 and
           3 when you changed a tier row. Read these fields on each printed
-          fare: rpm, ibc, redemptionFee, finalIBC, and conversionRates.
-          finalIBC is the points the customer must have: ibc plus the
-          redemption fee.
+          fare: rpm, ibc, redemptionFee, finalIBC, conversionRates, and
+          cashPoints (options). finalIBC is full pay-by-points: ibc plus the
+          redemption fee. cashPoints is the Cash + Points selector quote.
         </p>
         <GuideTable
           headers={["You changed", "The check should", "Look at"]}
@@ -126,7 +204,12 @@ npm run ibc:fare-check`}
             [
               "Burn turned on",
               "Find a BluChip quote on the fares",
-              "ibcDetails is present",
+              "ibcDetails is present, including cashPoints when base fare breakup exists",
+            ],
+            [
+              "IBC_REDEMPTION_PERCENTAGE",
+              "Find a new max eligible / options ladder",
+              "ibcDetails.cashPoints.redemptionPercent and options",
             ],
             [
               "A redemption fee",
@@ -136,7 +219,7 @@ npm run ibc:fare-check`}
             [
               "Conversion A or B",
               "Run the same three tiers",
-              "conversionRates, then rpm and ibc",
+              "conversionRates, then rpm, ibc, and cashPoints.maxEligibleIbcPoints",
             ],
             [
               "Tier rows, while the tier switch is off",
@@ -247,6 +330,24 @@ npm run ibc:fare-check`}
               "Points added on top of the fare points. Used when tier config is off, the customer has no tier, or that tier has no fee row. 0 means no fee.",
             ],
             [
+              "IBC_REDEMPTION_PERCENTAGE",
+              "IBC_REDEMPTION_PERCENTAGE",
+              "20",
+              "Cash + Points: max % of base fare that can be paid with IBC. Tax and other charges stay Cash. Fare search exposes options on ibcDetails.cashPoints. Editable on Settings.",
+            ],
+            [
+              "Not on Settings (seed / engineering)",
+              "IBC_ROUNDING_DENOMINATION",
+              "100",
+              "Cash + Points: non-100% options round down to this point step.",
+            ],
+            [
+              "Not on Settings (seed / engineering)",
+              "IBC_MIN_BALANCE_FOR_REDEMPTION",
+              "1550",
+              "Cash + Points: below this BluChip balance, cashPoints.options is empty.",
+            ],
+            [
               "Conversion Rate Config (Main), A",
               "IBC_CONVERSION_RATE_A",
               "0.18",
@@ -298,7 +399,11 @@ npm run ibc:fare-check`}
 
       <Section title="How a fare becomes points">
         <p className="text-sm text-gray-600 mb-3">
-          When burn is on, fare search attaches this quote to each fare.
+          When burn is on, fare search attaches two related quotes on each
+          fare under <code>ibcDetails</code>.
+        </p>
+        <p className="text-sm font-medium text-gray-800 mb-2">
+          Full pay-by-points (paymentMode IBC today)
         </p>
         <pre className="mb-4 overflow-x-auto rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-800 p-4">
 {`score = 0.35 × how far ahead the pickup is
@@ -306,14 +411,24 @@ npm run ibc:fare-check`}
       + 0.20 × distance
       + 0.20 × vehicle
 
-rupees per point = A + (B × score)
-points for the fare = fare ÷ rupees per point, rounded up
-points the customer needs = points for the fare + redemption fee`}
+rupees per point (rpm) = A + (B × score)
+points for the fare = total fare ÷ rpm, rounded up
+finalIBC = points for the fare + redemption fee`}
+        </pre>
+        <p className="text-sm font-medium text-gray-800 mb-2">
+          Cash + Points selector (<code>cashPoints</code>)
+        </p>
+        <pre className="mb-4 overflow-x-auto rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-800 p-4">
+{`redeemable base ₹ = base fare × (redemption % ÷ 100)
+max eligible points = ceil(redeemable base ₹ ÷ rpm)
+options = 100% (exact max), then 90/80/… rounded down to 100
+cash payable = total fare − (option points × rpm)
+tax and other charges are never in the IBC slice`}
         </pre>
         <p className="text-sm text-gray-700">
-          A higher rupees-per-point number means fewer BluChips for the same
-          fare. A and B are the main pair, or the tier pair when that pair is
-          configured and the tier switch is on.
+          A higher rpm means fewer BluChips for the same rupees. A and B are
+          the main pair, or the tier pair when that pair is configured and
+          the tier switch is on.
         </p>
       </Section>
 
@@ -409,12 +524,21 @@ points the customer needs = points for the fare + redemption fee`}
         <p className="text-sm text-gray-700 mb-3">
           Before an IBC code change, engineering runs the automated checks.
           They do not call a live cab partner. After a save on this screen,
-          they run the fare check instead.
+          they run the fare check instead. Cash + Points quote tests are in
+          the same reward suite and in Postman.
         </p>
-        <pre className="overflow-x-auto rounded-xl bg-gray-900 text-gray-100 text-xs p-4">
+        <pre className="overflow-x-auto rounded-xl bg-gray-900 text-gray-100 text-xs p-4 mb-3">
 {`npm run ibc:reward
-npm run ibc:fare-check`}
+npm run ibc:fare-check
+
+# Postman (Cash + Points quote / selector)
+# Import: IndigoCab/postman/IndigoCab-IBC-Cash-Points.postman_collection.json
+# Guide:   IndigoCab/docs/ibc-cash-points-testing.md`}
         </pre>
+        <p className="text-sm text-gray-600">
+          Postman folder order: Login → createSession → fareSearch (assert
+          cashPoints) → ibcCashPointsQuote PDF case (rpm 0.3 → 667 points).
+        </p>
       </Section>
     </div>
   );
