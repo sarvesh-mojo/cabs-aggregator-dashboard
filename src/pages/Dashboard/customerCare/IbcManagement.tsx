@@ -14,6 +14,7 @@ const DAILY_REMAINING_FLOOR = 2000;
 
 const KEYS = {
   burnEnable: "IBC_BURN_ENABLE",
+  cashPointsEnable: "IBC_CASH_POINTS_ENABLE",
   tierConfigEnabled: "IBC_TIER_CONFIG_ENABLED",
   loyaltyMultiplier: "LOYALTY_POINTS_MULTIPLIER",
   redemptionPercentage: "IBC_REDEMPTION_PERCENTAGE",
@@ -55,8 +56,9 @@ function managedConfigKeys(): string[] {
 
 const GLOBAL_ROWS = [
   { id: "loyaltyMultiplier", label: "LOYALTY_POINTS_MULTIPLIER" },
-  { id: "redemptionPercentage", label: "IBC_REDEMPTION_PERCENTAGE" },
   { id: "burnEnable", label: "IBC_BURN_ENABLE" },
+  { id: "cashPointsEnable", label: "IBC_CASH_POINTS_ENABLE" },
+  { id: "redemptionPercentage", label: "IBC_REDEMPTION_PERCENTAGE" },
   { id: "tierConfigEnabled", label: "IBC_TIER_CONFIG_ENABLED" },
   { id: "overallCap", label: "Overall Cap on Total Burn Amount" },
   { id: "burnStart", label: "Burn cap start" },
@@ -250,6 +252,7 @@ const IbcManagement = () => {
   );
 
   const burnEnableRow = findRowByKey(KEYS.burnEnable);
+  const cashPointsEnableRow = findRowByKey(KEYS.cashPointsEnable);
   const tierConfigRow = findRowByKey(KEYS.tierConfigEnabled);
   const multiplierRow = findRowByKey(KEYS.loyaltyMultiplier);
   const redemptionPercentageRow = findRowByKey(KEYS.redemptionPercentage);
@@ -490,6 +493,11 @@ const IbcManagement = () => {
       return renderOnOff(isTruthyConfig(getConfigValue(burnEnableRow)));
     }
 
+    if (rowId === "cashPointsEnable") {
+      if (!cashPointsEnableRow) return missing("Off until seeded (default false)");
+      return renderOnOff(isTruthyConfig(getConfigValue(cashPointsEnableRow)));
+    }
+
     if (rowId === "tierConfigEnabled") {
       if (!tierConfigRow) return missing();
       return renderOnOff(isTruthyConfig(getConfigValue(tierConfigRow)));
@@ -568,6 +576,25 @@ const IbcManagement = () => {
               : belowDailyFloor
                 ? "IBC burning is currently DISABLED because today's remaining cap is below 2,000. It turns back ON at 00:00 IST. The configured cap is kept."
                 : "IBC burning is currently DISABLED. At 00:00 IST it turns back ON when the overall cap still allows it."}
+        </div>
+      );
+    }
+
+    if (rowId === "cashPointsEnable") {
+      const on = cashPointsEnableRow
+        ? isTruthyConfig(getConfigValue(cashPointsEnableRow))
+        : false;
+      return (
+        <div
+          className={`rounded-lg border px-3 py-2 text-sm ${
+            on
+              ? "border-green-200 bg-green-50 text-green-800"
+              : "border-gray-200 bg-gray-50 text-gray-600"
+          }`}
+        >
+          {on
+            ? "Cash + Points quote is ON. Fare search attaches ibcDetails.cashPoints and the quote API works (burn must also be on)."
+            : "Cash + Points quote is OFF (default). Full BluChips burn is unchanged. Turn on only when you want selector options on SRP / quote API."}
         </div>
       );
     }
@@ -679,6 +706,7 @@ const IbcManagement = () => {
 
   const canEditGlobal = (rowId: (typeof GLOBAL_ROWS)[number]["id"]) => {
     if (rowId === "burnEnable") return Boolean(burnEnableRow);
+    if (rowId === "cashPointsEnable") return Boolean(cashPointsEnableRow);
     if (rowId === "tierConfigEnabled") return Boolean(tierConfigRow);
     if (rowId === "loyaltyMultiplier") return Boolean(multiplierRow);
     if (rowId === "redemptionPercentage")
@@ -692,6 +720,11 @@ const IbcManagement = () => {
     if (rowId === "burnEnable") {
       return openSingleEdit(burnEnableRow, "IBC_BURN_ENABLE", {
         expectedKey: KEYS.burnEnable,
+      });
+    }
+    if (rowId === "cashPointsEnable") {
+      return openSingleEdit(cashPointsEnableRow, "IBC_CASH_POINTS_ENABLE", {
+        expectedKey: KEYS.cashPointsEnable,
       });
     }
     if (rowId === "tierConfigEnabled") {
@@ -966,22 +999,26 @@ const IbcManagement = () => {
         <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 space-y-2">
           <p className="font-semibold">Cash + Points (Redemption 2.0 quote)</p>
           <p>
-            <strong>Live:</strong> fare search attaches{" "}
+            <strong>Switch:</strong>{" "}
+            <code className="text-xs bg-white/80 px-1 rounded">
+              IBC_CASH_POINTS_ENABLE
+            </code>{" "}
+            defaults <strong>false</strong> (safe for production). When on
+            (and burn is on), fare search attaches{" "}
             <code className="text-xs bg-white/80 px-1 rounded">
               ibcDetails.cashPoints
             </code>{" "}
-            (options for % of base fare). Quote API{" "}
+            and{" "}
             <code className="text-xs bg-white/80 px-1 rounded">
               POST /api/v1/booking/ibcCashPointsQuote
-            </code>
-            . Edit <strong>IBC_REDEMPTION_PERCENTAGE</strong> below (default
-            20% of base; tax stays Cash).
+            </code>{" "}
+            works. Edit <strong>IBC_REDEMPTION_PERCENTAGE</strong> for % of
+            base (tax stays Cash).
           </p>
           <p>
             <strong>Not live yet:</strong> booking with mixed Cash + Points
-            through Juspay. Full BluChips burn and cash-only are unchanged.
-            Open the <strong>Runbook</strong> tab for the full status table,
-            formula, and Postman test steps.
+            through Juspay. Full BluChips burn is independent of this switch.
+            Open the <strong>Runbook</strong> for formula and Postman steps.
           </p>
         </div>
 

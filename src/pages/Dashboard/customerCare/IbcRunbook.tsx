@@ -97,11 +97,16 @@ const IbcRunbook = () => {
       <Section title="Cash + Points — what is implemented">
         <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950 mb-4 space-y-2">
           <p className="font-medium">
-            Live now: quote and selector math only. Not live yet: paying a
-            booking as mixed Cash + Points through Juspay.
+            Master switch{" "}
+            <code className="text-xs bg-white/70 px-1 rounded">
+              IBC_CASH_POINTS_ENABLE
+            </code>{" "}
+            defaults <strong>false</strong> (safe for production). Quote /
+            selector math only when it is on. Not live yet: paying a booking
+            as mixed Cash + Points through Juspay.
           </p>
           <p>
-            When burn is on, fare search attaches{" "}
+            When this switch and burn are both on, fare search attaches{" "}
             <code className="text-xs bg-white/70 px-1 rounded">
               extraDetails.ibcDetails.cashPoints
             </code>{" "}
@@ -116,8 +121,13 @@ const IbcRunbook = () => {
           headers={["Piece", "Status", "Where to look"]}
           rows={[
             [
+              "On/off flag",
+              "Live — default OFF",
+              "IBC_CASH_POINTS_ENABLE on Settings. Missing row = false.",
+            ],
+            [
               "Max IBC = % of base fare (tax/other stay Cash)",
-              "Live",
+              "Live when flag on",
               "IBC_REDEMPTION_PERCENTAGE on this screen. Default 20%.",
             ],
             [
@@ -247,6 +257,12 @@ npm run ibc:fare-check`}
               "Fare search hides the quote. A BluChip payment is refused.",
             ],
             [
+              "Cash + Points quote",
+              "IBC_CASH_POINTS_ENABLE on this screen (default false)",
+              "Fare search adds cashPoints options; quote API works (burn must also be on).",
+              "No cashPoints on fares; quote API returns 400. Full BluChips burn unchanged.",
+            ],
+            [
               "Earn points",
               "Not on this screen. Engineering sets BLUECHIP on the API.",
               "A non-BluChip payment calculates earn points when the booking is created.",
@@ -330,10 +346,16 @@ npm run ibc:fare-check`}
               "Points added on top of the fare points. Used when tier config is off, the customer has no tier, or that tier has no fee row. 0 means no fee.",
             ],
             [
+              "IBC_CASH_POINTS_ENABLE",
+              "IBC_CASH_POINTS_ENABLE",
+              "false",
+              "Master switch for Cash + Points quote/selector. Default off for production. Missing row = false.",
+            ],
+            [
               "IBC_REDEMPTION_PERCENTAGE",
               "IBC_REDEMPTION_PERCENTAGE",
               "20",
-              "Cash + Points: max % of base fare that can be paid with IBC. Tax and other charges stay Cash. Fare search exposes options on ibcDetails.cashPoints. Editable on Settings.",
+              "Cash + Points: max % of base fare that can be paid with IBC. Tax and other charges stay Cash. Used only when IBC_CASH_POINTS_ENABLE is on.",
             ],
             [
               "Not on Settings (seed / engineering)",
