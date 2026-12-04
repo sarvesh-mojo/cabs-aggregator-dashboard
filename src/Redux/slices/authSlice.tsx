@@ -6,8 +6,16 @@ interface LoginPayload {
   type: string;
   data: any[];
   user_rights: string;
-  cabPartner? : string;
+  cabPartner?: string;
   username?: string;
+  /** Epoch ms when aggregator JWT expires (from login/refresh). */
+  tokenExpiresAt?: number | null;
+}
+
+interface AuthTokensPayload {
+  jwtToken: string;
+  viaVipToken?: string | null;
+  tokenExpiresAt?: number | null;
 }
 
 interface AuthState {
@@ -17,8 +25,9 @@ interface AuthState {
   login_type: string;
   partner_wise_data: any[];
   user_rights: string;
-  logsPartner : string ;
+  logsPartner: string;
   login_username: string;
+  tokenExpiresAt: number | null;
 }
 
 const initialState: AuthState = {
@@ -28,9 +37,27 @@ const initialState: AuthState = {
   login_type: "",
   partner_wise_data: [],
   user_rights: "",
-  logsPartner : "",
+  logsPartner: "",
   login_username: "",
+  tokenExpiresAt: null,
 };
+
+function applyPartnerAuth(
+  partnerWise: any[],
+  viaVipToken: string | null | undefined
+) {
+  if (!viaVipToken || !Array.isArray(partnerWise) || !partnerWise[0]) {
+    return partnerWise;
+  }
+  const root = { ...partnerWise[0] };
+  for (const key of Object.keys(root)) {
+    const entry = root[key];
+    if (entry && typeof entry === "object") {
+      root[key] = { ...entry, auth: viaVipToken };
+    }
+  }
+  return [root];
+}
 
 export const authSlice = createSlice({
   name: "Auth_Slice",
@@ -41,8 +68,15 @@ export const authSlice = createSlice({
       state.login_JWT = action.payload.jwtToken;
       state.login_partners = action.payload.partner;
       state.login_type = action.payload.type;
-      // state.partner_wise_data = action.payload.data;
-      if(action.payload?.cabPartner && action.payload?.cabPartner !== "null"){
+      state.tokenExpiresAt =
+        typeof action.payload.tokenExpiresAt === "number"
+          ? action.payload.tokenExpiresAt
+          : null;
+
+      if (
+        action.payload?.cabPartner &&
+        action.payload?.cabPartner !== "null"
+      ) {
         state.logsPartner = action.payload.cabPartner;
       }
 
@@ -50,43 +84,47 @@ export const authSlice = createSlice({
         state.login_username = action.payload.username.trim();
       }
 
-      // Copy data as-is first
       const dataCopy = { ...action.payload.data[0] };
 
-
-      // If "bac" exists in partners, create 4 sub-entries
       if (action.payload.partner.includes("bac") && dataCopy["bac"]) {
         const bacData = dataCopy["bac"];
 
-        // Add 4 BAC sub-portals with same auth + host, but store domain
         dataCopy["bac_agent"] = { ...bacData, domain: "AGENT" };
-        dataCopy["bac_mb"]    = { ...bacData, domain: "BAC" };
+        dataCopy["bac_mb"] = { ...bacData, domain: "BAC" };
         dataCopy["bac_yatra"] = { ...bacData, domain: "YATRA" };
-        dataCopy["bac_corp"]  = { ...bacData, domain: "CORP" };
+        dataCopy["bac_corp"] = { ...bacData, domain: "CORP" };
         dataCopy["bac_swiggy"] = { ...bacData, createdBy: "swiggy-ops" };
-        dataCopy["bac_agentic_chat_dev"]  = { ...bacData, domain: "AGENTIC_CHAT_DEV" };
-        dataCopy["bac_agentic_chat"]  = { ...bacData, domain: "AGENTIC_CHAT" };
+        dataCopy["bac_agentic_chat_dev"] = {
+          ...bacData,
+          domain: "AGENTIC_CHAT_DEV",
+        };
+        dataCopy["bac_agentic_chat"] = { ...bacData, domain: "AGENTIC_CHAT" };
       }
 
       state.partner_wise_data = [dataCopy];
 
-      // const partners = action.payload.partner.flatMap((p: string) =>
-      //   p === "bac" ? ["bac", "bac_agent", "bac_mb", "bac_yatra", "bac_corp"] : [p]
-      // );
-      // const partners = action.payload.partner;
-      // state.login_partners = partners;
-
-      
-      // let initiatePartner = action?.payload?.partner[0];
-      // state.user_rights = action.payload.data[0]?.[initiatePartner]?.user_rights;
-
-       const initiatePartner = action?.payload?.partner[0];
-  state.user_rights = action.payload.data[0]?.[initiatePartner]?.user_rights;
+      const initiatePartner = action?.payload?.partner[0];
+      state.user_rights =
+        action.payload.data[0]?.[initiatePartner]?.user_rights;
     },
 
-    logoutUser: () => initialState
-  }
+    updateAuthTokens: (state, action: PayloadAction<AuthTokensPayload>) => {
+      state.login_JWT = action.payload.jwtToken;
+      if (typeof action.payload.tokenExpiresAt === "number") {
+        state.tokenExpiresAt = action.payload.tokenExpiresAt;
+      }
+      if (action.payload.viaVipToken) {
+        state.partner_wise_data = applyPartnerAuth(
+          state.partner_wise_data,
+          action.payload.viaVipToken
+        );
+      }
+    },
+
+    logoutUser: () => initialState,
+  },
 });
 
-export const { saveLoginInfo, logoutUser } = authSlice.actions;
+export const { saveLoginInfo, updateAuthTokens, logoutUser } =
+  authSlice.actions;
 export default authSlice.reducer;

@@ -33,6 +33,24 @@ export async function aggregatorLogin(
   return data as AggregatorLoginResult;
 }
 
+/** Re-issue aggregator JWT + viaVIP analytics token from the current session. */
+export async function aggregatorRefresh(
+  token: string
+): Promise<AggregatorLoginResult> {
+  const res = await fetch(aggregatorUrl("/auth/v1/refresh"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: token.startsWith("Bearer ") ? token : `Bearer ${token}`,
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.status === "failure") {
+    throw new Error(data.message || "Session refresh failed");
+  }
+  return data as AggregatorLoginResult;
+}
+
 async function authedGet(path: string, token: string, query: Record<string, unknown> = {}) {
   const qs = new URLSearchParams(
     Object.entries(query)

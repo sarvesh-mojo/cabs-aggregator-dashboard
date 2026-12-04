@@ -3,6 +3,10 @@ import { store } from "../Redux/store";
 import type { RootState } from "../Redux/store";
 import { getMojoEventApiBaseUrl, getYatraProdInvoiceAuth, YATRA_PROD_INVOICE_API_HOST } from "../utils/partnerAccess";
 import { omitClientIdForPartner } from "../utils/partnerDisplayLabels";
+import {
+  isAggregatorSession,
+  refreshSessionTokens,
+} from "../utils/sessionTokenRefresh";
 import { resolveViaDomain } from "./runtimeHosts";
 
 /** Used only when login did not return a Yatra host and the session is not prod or preprod. */
@@ -47,14 +51,6 @@ export const isRequestCanceled = (error: unknown): boolean => {
   );
 };
 
-/** Aggregator dashboard sessions must not hard-bounce to /login on viaVIP 403. */
-function isAggregatorSession(state: RootState): boolean {
-  const partners = state.authStore?.login_partners || [];
-  return partners.some(
-    (p: string) => String(p || "").toLowerCase() === "aggregator"
-  );
-}
-
 function shouldHardRedirectToLogin(
   status: number | undefined,
   redirectOnForbidden = true
@@ -63,6 +59,34 @@ function shouldHardRedirectToLogin(
   const state = store.getState() as RootState;
   if (isAggregatorSession(state)) return false;
   return true;
+}
+
+function isUnauthorizedStatus(status: number | undefined): boolean {
+  return status === 401;
+}
+
+/** On 401 for aggregator sessions, refresh once and retry the request builder. */
+async function withSessionRetry<T>(
+  run: () => Promise<T>,
+  alreadyRetried = false
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isRequestCanceled(error)) throw error;
+    const axiosErr = error as AxiosError;
+    if (
+      !alreadyRetried &&
+      isUnauthorizedStatus(axiosErr.response?.status) &&
+      isAggregatorSession()
+    ) {
+      const refreshed = await refreshSessionTokens();
+      if (refreshed) {
+        return withSessionRetry(run, true);
+      }
+    }
+    throw error;
+  }
 }
 
 /**
@@ -149,41 +173,34 @@ export async function PostAPI<TRes, TBody = any>(
     responseType?: "json" | "text" | "blob" | "arraybuffer";
   }
 ): Promise<AxiosResponse<TRes>> {
-  // const api = getApiInstance(partner, multipartFormData);
-    const state = store.getState() as RootState;
+  const state = store.getState() as RootState;
 
-const hasRead =
-  !!state.authStore.partner_wise_data?.[0]?.read?.host;
+  const hasRead = !!state.authStore.partner_wise_data?.[0]?.read?.host;
 
-const api = getApiInstance(
-  USE_READ && (Body as any)?.brand && hasRead
-    ? "read"
-    : partner,
-  multipartFormData
-);
+  const useRead = USE_READ && hasRead && !!(Body as any)?.brand;
 
-const useRead =
-  USE_READ &&
-  hasRead &&
-  !!(Body as any)?.brand;
+  let requestBody = omitClientIdForPartner(partner, { ...(Body as any) });
 
-let requestBody = omitClientIdForPartner(partner, { ...(Body as any) });
-
-if (!useRead) {
-  delete requestBody.brand;
-}
+  if (!useRead) {
+    delete requestBody.brand;
+  }
 
   try {
-    // const response = await api.post<TRes>(URL, Body);
-    const response = await api.post<TRes>(
-      normalizeApiPath(api.defaults.baseURL, URL),
-      requestBody,
-      {
-      signal: options?.signal,
-      timeout: options?.timeout,
-      responseType: options?.responseType,
+    return await withSessionRetry(async () => {
+      const freshApi = getApiInstance(
+        USE_READ && (Body as any)?.brand && hasRead ? "read" : partner,
+        multipartFormData
+      );
+      return await freshApi.post<TRes>(
+        normalizeApiPath(freshApi.defaults.baseURL, URL),
+        requestBody,
+        {
+          signal: options?.signal,
+          timeout: options?.timeout,
+          responseType: options?.responseType,
+        }
+      );
     });
-    return response;
   } catch (error) {
     if (isRequestCanceled(error)) throw error;
     const axiosErr = error as AxiosError;
@@ -291,32 +308,27 @@ export async function GetAPI<TRes>(
   // const api = getApiInstance(partner, false);
   const state = store.getState() as RootState;
 
-const hasRead =
-  !!state.authStore.partner_wise_data?.[0]?.read?.host;
+  const hasRead = !!state.authStore.partner_wise_data?.[0]?.read?.host;
 
-const api = getApiInstance(
-  USE_READ && hasRead && params?.brand ? "read" : partner,
-  false
-);
+  const useRead = USE_READ && hasRead && !!params?.brand;
 
-const useRead =
-  USE_READ &&
-  hasRead &&
-  !!params?.brand;
+  let requestParams = omitClientIdForPartner(partner, { ...params });
 
-let requestParams = omitClientIdForPartner(partner, { ...params });
-
-if (!useRead) {
-  delete requestParams.brand;
-}
+  if (!useRead) {
+    delete requestParams.brand;
+  }
 
   try {
-    // const response = await api.get<TRes>(path, { params });
-    const response = await api.get<TRes>(path, {
-  params: requestParams,
-  signal: options?.signal,
-});
-    return response;
+    return await withSessionRetry(async () => {
+      const freshApi = getApiInstance(
+        USE_READ && hasRead && params?.brand ? "read" : partner,
+        false
+      );
+      return await freshApi.get<TRes>(path, {
+        params: requestParams,
+        signal: options?.signal,
+      });
+    });
   } catch (error) {
     if (isRequestCanceled(error)) throw error;
     const axiosErr = error as AxiosError;
@@ -340,13 +352,13 @@ export async function PutAPI<TRes, TBody = any>(
   Body: TBody,
   multipartFormData = false
 ): Promise<AxiosResponse<TRes>> {
-  const api = getApiInstance(partner, multipartFormData);
   try {
-    const response = await api.put<TRes>(URL, Body);
-    return response;
+    return await withSessionRetry(async () => {
+      const api = getApiInstance(partner, multipartFormData);
+      return await api.put<TRes>(URL, Body);
+    });
   } catch (error) {
     const axiosErr = error as AxiosError;
-    // console.error(axiosErr.response?.data ?? axiosErr.message);
 
     if (
       shouldHardRedirectToLogin(axiosErr.response?.status) &&
@@ -355,7 +367,7 @@ export async function PutAPI<TRes, TBody = any>(
       window.location.href = "/login";
     }
 
-     throw axiosErr;
+    throw axiosErr;
   }
 }
 
@@ -366,18 +378,15 @@ export async function DeleteAPI<TRes, TBody = any>(
   Body: TBody,
   multipartFormData = false
 ): Promise<AxiosResponse<TRes>> {
-  const api = getApiInstance(partner, multipartFormData);
-
   try {
-    const response = await api.delete<TRes>(URL, {
-      data: Body,
+    return await withSessionRetry(async () => {
+      const api = getApiInstance(partner, multipartFormData);
+      return await api.delete<TRes>(URL, {
+        data: Body,
+      });
     });
-
-    return response;
   } catch (error) {
     const axiosErr = error as AxiosError;
-
-    // console.error(axiosErr.response?.data ?? axiosErr.message);
 
     if (
       shouldHardRedirectToLogin(axiosErr.response?.status) &&

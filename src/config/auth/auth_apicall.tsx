@@ -75,6 +75,8 @@ export const LoginAPI = async (
       success: true,
       backend: "aggregator",
       jwtToken: agg.token,
+      tokenExpiresAt:
+        typeof agg.expiresAt === "number" ? agg.expiresAt : null,
       partner: [partnerKey],
       type: clientType,
       username: payload.username.trim(),
